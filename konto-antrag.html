@@ -477,10 +477,62 @@
             applyLanguage(savedLang || browserLang);
 
             const form = document.getElementById('account-form');
+
+            // Einmaliger Entwurf für den Wechsel zur Steuer-ID im selben Tab.
+            const draftKey = 'genyra.accountDraft.v1:' + new URL('konto-antrag.html', location.href).pathname;
+            const taxLink = form.querySelector('a[href="steuer-id.html"]');
+            const fields = () => Array.from(form.querySelectorAll('input[id], select[id], textarea[id]'))
+                .filter(el => !['password', 'file', 'hidden', 'submit', 'button', 'reset'].includes(el.type));
+
+            function restoreDraft() {
+                try {
+                    const raw = sessionStorage.getItem(draftKey);
+                    if (!raw) return;
+                    sessionStorage.removeItem(draftKey);
+                    const draft = JSON.parse(raw);
+                    if (!draft || Date.now() - draft.created > 30 * 60 * 1000 || !draft.values) return;
+                    for (const el of fields()) {
+                        if (!Object.prototype.hasOwnProperty.call(draft.values, el.id)) continue;
+                        const value = draft.values[el.id];
+                        if (el.type === 'checkbox' || el.type === 'radio') {
+                            el.checked = value === true;
+                        } else if (typeof value === 'string') {
+                            el.value = value;
+                        }
+                    }
+                } catch (error) {
+                    console.warn('Genyra: temporary form draft could not be restored.', error.name);
+                }
+            }
+
+            restoreDraft();
+            // Auch bei Rückkehr über den Browser-Zurück-Button (Back/Forward Cache).
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) restoreDraft();
+            });
+
+            taxLink.addEventListener('click', event => {
+                event.preventDefault();
+                const values = Object.create(null);
+                for (const el of fields()) {
+                    values[el.id] = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+                }
+                try {
+                    sessionStorage.setItem(draftKey, JSON.stringify({ created: Date.now(), values }));
+                } catch (error) {
+                    alert(document.documentElement.lang === 'en'
+                        ? 'The temporary draft could not be saved. You remain on the application page.'
+                        : 'Die Eingaben konnten nicht zwischengespeichert werden. Sie bleiben auf der Antragsseite.');
+                    return;
+                }
+                window.location.assign(taxLink.href);
+            });
+
             form.addEventListener('submit', function(event) {
                 event.preventDefault();
 
                 if (!form.reportValidity()) return;
+                try { sessionStorage.removeItem(draftKey); } catch (_) {}
 
                 const success = document.getElementById('success-message');
                 success.style.display = 'block';
@@ -518,8 +570,8 @@
 </section>
 <div class="notice">
 <strong data-de="Demo-Hinweis:" data-en="Demo notice:">Demo-Hinweis:</strong>
-<span data-de=" Dieses Formular dient als Beispielseite. Es überträgt oder speichert keine Daten auf einem Server." data-en=" This form is a sample page. It does not transmit or store data on a server.">
-            Dieses Formular dient als Beispielseite. Es überträgt oder speichert keine Daten auf einem Server.
+<span data-de=" Dieses Formular dient nur zur Demo. Bitte verwenden Sie ausschließlich Testdaten. Beim Wechsel zur Steuer-ID werden Ihre bisherigen Eingaben vorübergehend im aktuellen Browser-Tab zwischengespeichert; der Antrag wird nicht an einen Bankserver gesendet." data-en=" This form is for demonstration only. Please use test data only. When opening the tax ID page, your existing entries are temporarily stored in the current browser tab; the application is not sent to a banking server.">
+            Dieses Formular dient nur zur Demo. Bitte verwenden Sie ausschließlich Testdaten. Beim Wechsel zur Steuer-ID werden Ihre bisherigen Eingaben vorübergehend im aktuellen Browser-Tab zwischengespeichert; der Antrag wird nicht an einen Bankserver gesendet.
         </span>
 </div>
 <div class="notice">

@@ -471,6 +471,13 @@
             applyLanguage(savedLang || browserLang);
 
             const form = document.getElementById('tax-form');
+            const draftKey = 'genyra.accountDraft.v1:' + new URL('konto-antrag.html', location.href).pathname;
+            document.querySelectorAll('nav a[href]').forEach(link => {
+                link.addEventListener('click', () => {
+                    try { sessionStorage.removeItem(draftKey); } catch (_) {}
+                });
+            });
+
             form.addEventListener('submit', function(event) {
                 event.preventDefault();
                 if (!form.reportValidity()) return;
